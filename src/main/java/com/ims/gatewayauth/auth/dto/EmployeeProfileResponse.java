@@ -1,3 +1,4 @@
+
 package com.ims.gatewayauth.auth.dto;
 
 import java.time.LocalDateTime;
@@ -10,5 +11,8 @@ public record EmployeeProfileResponse(
         String department,
         String status,
         Set<String> roles,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        Long managerId,
+        String managerName,
+        String managerEmail
 ) {}

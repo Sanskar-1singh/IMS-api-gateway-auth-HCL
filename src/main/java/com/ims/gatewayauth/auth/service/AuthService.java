@@ -2,10 +2,14 @@
 package com.ims.gatewayauth.auth.service;
 
 import com.ims.gatewayauth.auth.dto.*;
+import com.ims.gatewayauth.approval.entity.AdminSignupApproval;
+import com.ims.gatewayauth.approval.repository.AdminSignupApprovalRepository;
 import com.ims.gatewayauth.employee.entity.Employee;
 import com.ims.gatewayauth.employee.repository.EmployeeRepository;
-
 import com.ims.gatewayauth.exception.EmailAlreadyRegisteredException;
+import com.ims.gatewayauth.role.entity.Role;
+import com.ims.gatewayauth.role.repository.RoleRepository;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -15,17 +19,12 @@ import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ims.gatewayauth.role.entity.Role;
-import com.ims.gatewayauth.role.repository.RoleRepository;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
-
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
+import java.util.Locale;
 
 @Service
 public class AuthService {
@@ -34,6 +33,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
     private final RoleRepository roleRepository;
+    private final AdminSignupApprovalRepository approvalRepository;
+
     @Value("${app.jwt.expiration}")
     private long expiration;
 
@@ -41,18 +42,28 @@ public class AuthService {
             EmployeeRepository employeeRepository,
             PasswordEncoder passwordEncoder,
             RoleRepository roleRepository,
-            JwtEncoder jwtEncoder
+            JwtEncoder jwtEncoder,
+            AdminSignupApprovalRepository approvalRepository
     ) {
         this.employeeRepository = employeeRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
         this.roleRepository = roleRepository;
+        this.approvalRepository = approvalRepository;
     }
 
     @Transactional
     public SignupResponse signup(SignupRequest request) {
 
-        String email = request.email().trim().toLowerCase();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+
+        String managerEmail = request.managerEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        String requestedRole = request.requestedRole()
+                .trim()
+                .toUpperCase(Locale.ROOT);
 
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new IllegalArgumentException(
@@ -66,30 +77,74 @@ public class AuthService {
             );
         }
 
-        Role employeeRole = roleRepository.findByRoleName("EMPLOYEE")
+        Employee manager = employeeRepository.findByEmail(managerEmail)
                 .orElseThrow(() ->
-                        new IllegalStateException(
-                                "Default EMPLOYEE role is not configured"
+                        new IllegalArgumentException(
+                                "Manager account was not found"
                         )
                 );
+
+        if (!"ACTIVE".equalsIgnoreCase(manager.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Selected manager is not active"
+            );
+        }
 
         Employee employee = new Employee();
 
         employee.setEmployeeName(request.employeeName().trim());
         employee.setEmail(email);
-        employee.setPasswordHash(passwordEncoder.encode(request.password()));
+        employee.setPasswordHash(
+                passwordEncoder.encode(request.password())
+        );
         employee.setDepartment(request.department().trim());
-        employee.setStatus("ACTIVE");
+        employee.setManager(manager);
+        employee.setRequestedRole(requestedRole);
         employee.setCreatedAt(LocalDateTime.now());
 
-        employee.getRoles().add(employeeRole);
+        Set<String> assignedRoles;
+
+        if ("EMPLOYEE".equals(requestedRole)) {
+
+            Role employeeRole = roleRepository.findByRoleName("EMPLOYEE")
+                    .orElseThrow(() ->
+                            new IllegalStateException(
+                                    "Default EMPLOYEE role is not configured"
+                            )
+                    );
+
+            employee.setStatus("ACTIVE");
+            employee.getRoles().add(employeeRole);
+
+            assignedRoles = Set.of("EMPLOYEE");
+
+        } else {
+
+            // ADMIN signup requires manager approval.
+            // Do not assign ADMIN role before approval.
+
+            employee.setStatus("PENDING_APPROVAL");
+
+            assignedRoles = Set.of();
+        }
 
         Employee savedEmployee = employeeRepository.save(employee);
 
-        Set<String> roles = savedEmployee.getRoles()
-                .stream()
-                .map(Role::getRoleName)
-                .collect(java.util.stream.Collectors.toSet());
+        // Create approval record only for ADMIN signup.
+        if ("ADMIN".equals(requestedRole)) {
+
+            AdminSignupApproval approval = new AdminSignupApproval();
+
+            approval.setEmployee(savedEmployee);
+
+            // Store the manager responsible at signup time.
+            approval.setManager(manager);
+
+            approval.setStatus("PENDING");
+            approval.setCreatedAt(LocalDateTime.now());
+
+            approvalRepository.save(approval);
+        }
 
         return new SignupResponse(
                 savedEmployee.getEmployeeId(),
@@ -97,34 +152,41 @@ public class AuthService {
                 savedEmployee.getEmail(),
                 savedEmployee.getDepartment(),
                 savedEmployee.getStatus(),
-                roles
+                assignedRoles
         );
     }
 
-
     @Transactional(readOnly = true)
-    public String  login(LoginRequest request) {
+    public String login(LoginRequest request) {
+
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
 
         Employee employee = employeeRepository
-                .findByEmail(request.email())
+                .findByEmail(email)
                 .orElseThrow(() ->
-                        new BadCredentialsException("Invalid email or password")
+                        new BadCredentialsException(
+                                "Invalid email or password"
+                        )
                 );
 
         if (!passwordEncoder.matches(
                 request.password(),
                 employee.getPasswordHash()
         )) {
-            throw new BadCredentialsException("Invalid email or password");
+            throw new BadCredentialsException(
+                    "Invalid email or password"
+            );
         }
 
         if (!"ACTIVE".equalsIgnoreCase(employee.getStatus())) {
-            throw new BadCredentialsException("Account is inactive");
+            throw new BadCredentialsException(
+                    "Account is inactive or awaiting approval"
+            );
         }
 
         List<String> roles = employee.getRoles()
                 .stream()
-                .map(role -> role.getRoleName())
+                .map(Role::getRoleName)
                 .toList();
 
         Instant now = Instant.now();
@@ -142,50 +204,64 @@ public class AuthService {
                 .keyId("ims-auth-key")
                 .build();
 
-        String token = jwtEncoder.encode(
+        return jwtEncoder.encode(
                 JwtEncoderParameters.from(header, claims)
         ).getTokenValue();
-
-        return token;
     }
+
+    // Existing password-change implementation retained temporarily.
+    // We will replace it with OTP-based implementation later.
 
     @Transactional
     public ChangePasswordResponse changePassword(
             Long employeeId,
-            ChangePasswordRequest request) {
+            ChangePasswordRequest request
+    ) {
 
         Employee employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("Employee not found"));
+                        new IllegalArgumentException("Employee not found")
+                );
 
         if (!"ACTIVE".equalsIgnoreCase(employee.getStatus())) {
-            throw new AccessDeniedException("Employee account is not active");
+            throw new AccessDeniedException(
+                    "Employee account is not active"
+            );
         }
 
         if (!passwordEncoder.matches(
                 request.currentPassword(),
-                employee.getPasswordHash())) {
-            throw new BadCredentialsException("Current password is incorrect");
+                employee.getPasswordHash()
+        )) {
+            throw new BadCredentialsException(
+                    "Current password is incorrect"
+            );
         }
 
         if (passwordEncoder.matches(
                 request.newPassword(),
-                employee.getPasswordHash())) {
+                employee.getPasswordHash()
+        )) {
             throw new IllegalArgumentException(
-                    "New password must be different from current password");
+                    "New password must be different from current password"
+            );
         }
 
         if (request.newPassword()
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+                .getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new IllegalArgumentException(
-                    "Password cannot exceed 72 UTF-8 bytes");
+                    "Password cannot exceed 72 UTF-8 bytes"
+            );
         }
 
         employee.setPasswordHash(
-                passwordEncoder.encode(request.newPassword()));
+                passwordEncoder.encode(request.newPassword())
+        );
 
         employeeRepository.save(employee);
 
-        return new ChangePasswordResponse("Password changed successfully");
+        return new ChangePasswordResponse(
+                "Password changed successfully"
+        );
     }
 }

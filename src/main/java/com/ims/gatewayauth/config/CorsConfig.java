@@ -53,8 +53,6 @@ public class CorsConfig {
                 "Authorization"
         ));
 
-        configuration.setAllowCredentials(false);
-
         configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source =

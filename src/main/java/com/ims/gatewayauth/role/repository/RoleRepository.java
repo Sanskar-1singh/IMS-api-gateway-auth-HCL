@@ -9,3 +9,9 @@ public interface RoleRepository extends JpaRepository<Role, Long> {
 
     Optional<Role> findByRoleName(String roleName);
 }
+
+/**
+ * feature to ship here is
+ * we can add manager change manager
+ * admin login flow will require approval
+ */

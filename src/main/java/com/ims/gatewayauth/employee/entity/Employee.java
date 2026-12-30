@@ -49,10 +49,23 @@ public class Employee {
     )
     private Set<Role> roles = new HashSet<>();
 
+
+    @Column(name = "requested_role", length = 30, nullable = false)
+    private String requestedRole;
+
     public Employee() {
     }
 
     // Getters and setters
+
+    public String getRequestedRole() {
+        return requestedRole;
+    }
+
+    public void setRequestedRole(String requestedRole) {
+        this.requestedRole = requestedRole;
+    }
+
 
     public Long getEmployeeId() {
         return employeeId;

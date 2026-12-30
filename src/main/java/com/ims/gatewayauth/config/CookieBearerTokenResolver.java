@@ -1,10 +1,10 @@
+
 package com.ims.gatewayauth.config;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
-import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 
 public class CookieBearerTokenResolver implements BearerTokenResolver {
@@ -23,7 +23,15 @@ public class CookieBearerTokenResolver implements BearerTokenResolver {
         String token = null;
 
         for (Cookie cookie : cookies) {
+
             if (COOKIE_NAME.equals(cookie.getName())) {
+
+                String value = cookie.getValue();
+
+                // Ignore empty authentication cookies.
+                if (value == null || value.isBlank()) {
+                    continue;
+                }
 
                 if (token != null) {
                     throw new InvalidBearerTokenException(
@@ -31,7 +39,7 @@ public class CookieBearerTokenResolver implements BearerTokenResolver {
                     );
                 }
 
-                token = cookie.getValue();
+                token = value;
             }
         }
 

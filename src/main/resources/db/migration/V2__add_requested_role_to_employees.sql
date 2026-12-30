@@ -1,0 +1,4 @@
+
+ALTER TABLE employees
+ADD COLUMN requested_role VARCHAR(30)
+NOT NULL DEFAULT 'EMPLOYEE';
