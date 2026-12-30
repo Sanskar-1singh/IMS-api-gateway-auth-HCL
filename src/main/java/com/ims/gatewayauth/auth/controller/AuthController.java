@@ -34,9 +34,14 @@ public class AuthController {
 
     @PostMapping("/signup")
     public ResponseEntity<SignupResponse> signup(
-            @Valid @RequestBody SignupRequest request) {
-
-        SignupResponse response = authService.signup(request);
+            @Valid @RequestBody SignupRequest request,
+            @RequestHeader(
+                    value = "X-IMS-BOOTSTRAP-KEY",
+                    required = false
+            ) String bootstrapSecret
+    ) {
+        SignupResponse response =
+                authService.signup(request, bootstrapSecret);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

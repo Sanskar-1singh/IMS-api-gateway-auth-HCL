@@ -12,4 +12,9 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     @EntityGraph(attributePaths = "roles")
     Optional<Employee> findByEmail(String email);
     boolean existsByEmail(String email);
+
+    Optional<Employee> findFirstByRoles_RoleNameAndStatusOrderByEmployeeIdAsc(
+            String roleName,
+            String status
+    );
 }

@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.Locale;
+import java.security.MessageDigest;
 
 @Service
 public class AuthService {
@@ -34,6 +35,8 @@ public class AuthService {
     private final JwtEncoder jwtEncoder;
     private final RoleRepository roleRepository;
     private final AdminSignupApprovalRepository approvalRepository;
+    @Value("${app.bootstrap.secret}")
+    private String bootstrapSecret;
 
     @Value("${app.jwt.expiration}")
     private long expiration;
@@ -53,11 +56,11 @@ public class AuthService {
     }
 
     @Transactional
-    public SignupResponse signup(SignupRequest request) {
-
-        String email = request.email().trim().toLowerCase(Locale.ROOT);
-
-        String managerEmail = request.managerEmail()
+    public SignupResponse signup(
+            SignupRequest request,
+            String providedBootstrapSecret
+    ) {
+        String email = request.email()
                 .trim()
                 .toLowerCase(Locale.ROOT);
 
@@ -77,17 +80,65 @@ public class AuthService {
             );
         }
 
-        Employee manager = employeeRepository.findByEmail(managerEmail)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Manager account was not found"
-                        )
-                );
+        // Check whether this is the first registered user.
+        boolean isFirstUser = employeeRepository.count() == 0;
 
-        if (!"ACTIVE".equalsIgnoreCase(manager.getStatus())) {
+        if (isFirstUser && !"ADMIN".equals(requestedRole)) {
             throw new IllegalArgumentException(
-                    "Selected manager is not active"
+                    "The first user must register as ADMIN"
             );
+        }
+
+        // First ADMIN must provide the one-time bootstrap secret.
+        if (isFirstUser) {
+            boolean validSecret =
+                    providedBootstrapSecret != null
+                            && MessageDigest.isEqual(
+                            bootstrapSecret.getBytes(StandardCharsets.UTF_8),
+                            providedBootstrapSecret.getBytes(StandardCharsets.UTF_8)
+                    );
+
+            if (!validSecret) {
+                throw new AccessDeniedException(
+                        "Invalid or missing initial ADMIN bootstrap secret"
+                );
+            }
+        }
+
+        Employee manager = null;
+
+        String managerEmail = request.managerEmail();
+
+        if (!isFirstUser) {
+            if (managerEmail != null && !managerEmail.isBlank()) {
+                managerEmail = managerEmail.trim()
+                        .toLowerCase(Locale.ROOT);
+
+                manager = employeeRepository.findByEmail(managerEmail)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "Manager account was not found"
+                                )
+                        );
+            } else {
+                // Automatically assign the initial ADMIN as manager.
+                manager = employeeRepository
+                        .findFirstByRoles_RoleNameAndStatusOrderByEmployeeIdAsc(
+                                "ADMIN",
+                                "ACTIVE"
+                        )
+                        .orElseThrow(() ->
+                                new IllegalStateException(
+                                        "Initial ADMIN account was not found"
+                                )
+                        );
+            }
+
+            if (!"ACTIVE".equalsIgnoreCase(manager.getStatus())) {
+                throw new IllegalArgumentException(
+                        "Selected manager is not active"
+                );
+            }
         }
 
         Employee employee = new Employee();
@@ -105,7 +156,6 @@ public class AuthService {
         Set<String> assignedRoles;
 
         if ("EMPLOYEE".equals(requestedRole)) {
-
             Role employeeRole = roleRepository.findByRoleName("EMPLOYEE")
                     .orElseThrow(() ->
                             new IllegalStateException(
@@ -115,31 +165,35 @@ public class AuthService {
 
             employee.setStatus("ACTIVE");
             employee.getRoles().add(employeeRole);
-
             assignedRoles = Set.of("EMPLOYEE");
 
+        } else if (isFirstUser) {
+            // First user becomes the initial ADMIN.
+            Role adminRole = roleRepository.findByRoleName("ADMIN")
+                    .orElseThrow(() ->
+                            new IllegalStateException(
+                                    "Default ADMIN role is not configured"
+                            )
+                    );
+
+            employee.setStatus("ACTIVE");
+            employee.getRoles().add(adminRole);
+            assignedRoles = Set.of("ADMIN");
+
         } else {
-
-            // ADMIN signup requires manager approval.
-            // Do not assign ADMIN role before approval.
-
+            // All subsequent ADMIN requests require approval.
             employee.setStatus("PENDING_APPROVAL");
-
             assignedRoles = Set.of();
         }
 
         Employee savedEmployee = employeeRepository.save(employee);
 
-        // Create approval record only for ADMIN signup.
-        if ("ADMIN".equals(requestedRole)) {
-
+        // Only subsequent ADMIN requests need an approval record.
+        if ("ADMIN".equals(requestedRole) && !isFirstUser) {
             AdminSignupApproval approval = new AdminSignupApproval();
 
             approval.setEmployee(savedEmployee);
-
-            // Store the manager responsible at signup time.
             approval.setManager(manager);
-
             approval.setStatus("PENDING");
             approval.setCreatedAt(LocalDateTime.now());
 
