@@ -85,10 +85,20 @@ public class JwtConfig {
         return new NimbusJwtEncoder(jwkSet);
     }
 
+
     @Bean
     public JwtDecoder jwtDecoder(RSAKey rsaKey) throws JOSEException {
-        return NimbusJwtDecoder
+
+        NimbusJwtDecoder decoder = NimbusJwtDecoder
                 .withPublicKey(rsaKey.toRSAPublicKey())
                 .build();
+
+        decoder.setJwtValidator(
+                org.springframework.security.oauth2.jwt.JwtValidators
+                        .createDefaultWithIssuer("ims-auth-service")
+        );
+
+        return decoder;
     }
+
 }

@@ -24,3 +24,5 @@ app:
 
   api:
     problem-base-uri: ${PROBLEM_BASE_URI:http://localhost:8080/problems}
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

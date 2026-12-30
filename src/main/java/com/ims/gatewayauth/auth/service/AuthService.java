@@ -1,13 +1,13 @@
 
 package com.ims.gatewayauth.auth.service;
 
-import com.ims.gatewayauth.auth.dto.LoginRequest;
-import com.ims.gatewayauth.auth.dto.LoginResponse;
+import com.ims.gatewayauth.auth.dto.*;
 import com.ims.gatewayauth.employee.entity.Employee;
 import com.ims.gatewayauth.employee.repository.EmployeeRepository;
 
 import com.ims.gatewayauth.exception.EmailAlreadyRegisteredException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -15,8 +15,6 @@ import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.ims.gatewayauth.auth.dto.SignupRequest;
-import com.ims.gatewayauth.auth.dto.SignupResponse;
 import com.ims.gatewayauth.role.entity.Role;
 import com.ims.gatewayauth.role.repository.RoleRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -149,5 +147,45 @@ public class AuthService {
         ).getTokenValue();
 
         return new LoginResponse(token, "Bearer");
+    }
+
+    @Transactional
+    public ChangePasswordResponse changePassword(
+            Long employeeId,
+            ChangePasswordRequest request) {
+
+        Employee employee = employeeRepository.findById(employeeId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Employee not found"));
+
+        if (!"ACTIVE".equalsIgnoreCase(employee.getStatus())) {
+            throw new AccessDeniedException("Employee account is not active");
+        }
+
+        if (!passwordEncoder.matches(
+                request.currentPassword(),
+                employee.getPasswordHash())) {
+            throw new BadCredentialsException("Current password is incorrect");
+        }
+
+        if (passwordEncoder.matches(
+                request.newPassword(),
+                employee.getPasswordHash())) {
+            throw new IllegalArgumentException(
+                    "New password must be different from current password");
+        }
+
+        if (request.newPassword()
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException(
+                    "Password cannot exceed 72 UTF-8 bytes");
+        }
+
+        employee.setPasswordHash(
+                passwordEncoder.encode(request.newPassword()));
+
+        employeeRepository.save(employee);
+
+        return new ChangePasswordResponse("Password changed successfully");
     }
 }
