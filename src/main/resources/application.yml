@@ -1,0 +1,26 @@
+
+spring:
+  application:
+    name: api-gateway-auth
+
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8080}
+
+app:
+  jwt:
+    expiration: ${JWT_EXPIRATION:900}
+
+  api:
+    problem-base-uri: ${PROBLEM_BASE_URI:http://localhost:8080/problems}
