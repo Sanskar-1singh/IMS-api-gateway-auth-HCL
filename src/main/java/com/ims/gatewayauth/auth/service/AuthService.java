@@ -103,7 +103,7 @@ public class AuthService {
 
 
     @Transactional(readOnly = true)
-    public LoginResponse login(LoginRequest request) {
+    public String  login(LoginRequest request) {
 
         Employee employee = employeeRepository
                 .findByEmail(request.email())
@@ -146,7 +146,7 @@ public class AuthService {
                 JwtEncoderParameters.from(header, claims)
         ).getTokenValue();
 
-        return new LoginResponse(token, "Bearer");
+        return token;
     }
 
     @Transactional

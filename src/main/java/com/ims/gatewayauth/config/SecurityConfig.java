@@ -1,4 +1,3 @@
-
 package com.ims.gatewayauth.config;
 
 import org.springframework.context.annotation.Bean;
@@ -7,8 +6,11 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
 import java.util.Collections;
 import java.util.List;
@@ -17,37 +19,47 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http)
-            throws Exception {
+    public BearerTokenResolver bearerTokenResolver() {
+        return new CookieBearerTokenResolver();
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            BearerTokenResolver bearerTokenResolver
+    ) throws Exception {
+
+        CookieCsrfTokenRepository csrfRepository =
+                CookieCsrfTokenRepository.withHttpOnlyFalse();
+
+        CsrfTokenRequestAttributeHandler csrfRequestHandler =
+                new CsrfTokenRequestAttributeHandler();
 
         http
-                // Enable CORS
                 .cors(cors -> {})
 
-                // Disable CSRF for stateless REST APIs
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfRepository)
+                        .csrfTokenRequestHandler(csrfRequestHandler)
+                )
 
-                // Stateless authentication
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
 
-                // Authorization rules
                 .authorizeHttpRequests(auth -> auth
-
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-
                         .requestMatchers(
-                                "/api/auth/login",
                                 "/api/auth/signup",
+                                "/api/auth/login",
+                                "/api/auth/csrf",
                                 "/actuator/health"
                         ).permitAll()
-
                         .anyRequest().authenticated()
                 )
 
-                // JWT authentication
                 .oauth2ResourceServer(oauth2 -> oauth2
+                        .bearerTokenResolver(bearerTokenResolver)
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(
                                 jwtAuthenticationConverter()
                         ))
@@ -71,12 +83,13 @@ public class SecurityConfig {
             }
 
             return roles.stream()
-                    .map(role -> (org.springframework.security.core.GrantedAuthority)
-                            new SimpleGrantedAuthority("ROLE_" + role))
+                    .map(role ->
+                            (org.springframework.security.core.GrantedAuthority)
+                                    new SimpleGrantedAuthority("ROLE_" + role)
+                    )
                     .toList();
         });
 
         return converter;
     }
-
 }

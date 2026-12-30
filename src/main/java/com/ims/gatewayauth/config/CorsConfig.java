@@ -43,8 +43,11 @@ public class CorsConfig {
                 "Content-Type",
                 "Accept",
                 "Origin",
-                "X-Requested-With"
+                "X-Requested-With",
+                "X-XSRF-TOKEN"
         ));
+
+        configuration.setAllowCredentials(true);
 
         configuration.setExposedHeaders(List.of(
                 "Authorization"
