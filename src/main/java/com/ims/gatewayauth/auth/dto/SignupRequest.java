@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 
 public record SignupRequest(
 
+
         @NotBlank(message = "Employee name is required")
         @Size(max = 100, message = "Employee name cannot exceed 100 characters")
         String employeeName,
