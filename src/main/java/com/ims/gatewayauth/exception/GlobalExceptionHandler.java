@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.security.access.AccessDeniedException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -39,6 +40,22 @@ public class GlobalExceptionHandler {
                 "Authentication failed",
                 "Invalid email or password"
         );
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleAccessDenied(
+            AccessDeniedException exception) {
+
+        ProblemDetail problem = ProblemDetail.forStatus(
+                HttpStatus.FORBIDDEN
+        );
+
+        problem.setTitle("Forbidden");
+        problem.setDetail("You do not have permission to perform this operation.");
+
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(problem);
     }
 
     // 409 - Duplicate email

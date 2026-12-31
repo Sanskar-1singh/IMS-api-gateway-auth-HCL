@@ -7,14 +7,17 @@ import com.ims.gatewayauth.approval.service.ApprovalService;
 
 import jakarta.validation.Valid;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+
 @RestController
 @RequestMapping("/api/approvals")
+@PreAuthorize("hasRole('ADMIN')")
 public class ApprovalController {
 
     private final ApprovalService approvalService;
