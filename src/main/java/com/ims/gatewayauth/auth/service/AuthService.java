@@ -27,6 +27,9 @@ import java.util.Set;
 import java.util.Locale;
 import java.security.MessageDigest;
 
+import com.ims.gatewayauth.notification.event.AdminSignupNotificationEvent;
+import org.springframework.context.ApplicationEventPublisher;
+
 @Service
 public class AuthService {
 
@@ -41,20 +44,23 @@ public class AuthService {
     @Value("${app.jwt.expiration}")
     private long expiration;
 
+    private final ApplicationEventPublisher eventPublisher;
+
     public AuthService(
             EmployeeRepository employeeRepository,
             PasswordEncoder passwordEncoder,
             RoleRepository roleRepository,
             JwtEncoder jwtEncoder,
-            AdminSignupApprovalRepository approvalRepository
+            AdminSignupApprovalRepository approvalRepository,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.employeeRepository = employeeRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
         this.roleRepository = roleRepository;
         this.approvalRepository = approvalRepository;
+        this.eventPublisher = eventPublisher;
     }
-
     @Transactional
     public SignupResponse signup(
             SignupRequest request,
@@ -198,6 +204,14 @@ public class AuthService {
             approval.setCreatedAt(LocalDateTime.now());
 
             approvalRepository.save(approval);
+            eventPublisher.publishEvent(
+                    new AdminSignupNotificationEvent(
+                            manager.getEmail(),
+                            savedEmployee.getEmployeeName(),
+                            savedEmployee.getEmail(),
+                            savedEmployee.getDepartment()
+                    )
+            );
         }
 
         return new SignupResponse(
