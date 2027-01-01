@@ -48,7 +48,7 @@ public class ApprovalService {
                         approval.getEmployee().getEmployeeId(),
                         approval.getEmployee().getEmployeeName(),
                         approval.getEmployee().getEmail(),
-                        approval.getEmployee().getDepartment(),
+                        approval.getEmployee().getTeamName(),
                         approval.getEmployee().getRequestedRole(),
                         approval.getCreatedAt()
                 ))

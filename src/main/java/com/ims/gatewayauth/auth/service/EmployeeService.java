@@ -44,7 +44,7 @@ public class EmployeeService {
         validateActive(employee);
 
         employee.setEmployeeName(request.employeeName().trim());
-        employee.setDepartment(request.department().trim());
+        employee.setTeamName(request.teamName().trim());
 
         return toProfileResponse(employee);
     }
@@ -87,7 +87,6 @@ public class EmployeeService {
         // 6. Update the manager relationship.
         employee.setManager(newManager);
 
-        // Transaction commits the change.
         return toProfileResponse(employee);
     }
 
@@ -121,15 +120,12 @@ public class EmployeeService {
 
             Long currentId = current.getEmployeeId();
 
-            // Proposed manager must not be the employee
-            // or one of their reporting descendants.
             if (employee.getEmployeeId().equals(currentId)) {
                 throw new IllegalArgumentException(
                         "This manager change would create a circular reporting relationship"
                 );
             }
 
-            // Also detect an existing cycle in the hierarchy.
             if (!visited.add(currentId)) {
                 throw new IllegalStateException(
                         "Existing circular reporting relationship detected"
@@ -148,7 +144,7 @@ public class EmployeeService {
                 employee.getEmployeeId(),
                 employee.getEmployeeName(),
                 employee.getEmail(),
-                employee.getDepartment(),
+                employee.getTeamName(),
                 employee.getStatus(),
                 employee.getRoles()
                         .stream()

@@ -16,6 +16,9 @@ public class Employee {
     @Column(name = "employee_id")
     private Long employeeId;
 
+    @Column(name = "employee_code", length = 50, unique = true)
+    private String employeeCode;
+
     @Column(name = "employee_name", length = 100)
     private String employeeName;
 
@@ -31,8 +34,8 @@ public class Employee {
     @JoinColumn(name = "manager_id")
     private Employee manager;
 
-    @Column(name = "department", length = 100)
-    private String department;
+    @Column(name = "team_name", length = 100)
+    private String teamName;
 
     @Column(name = "status", length = 20)
     private String status;
@@ -107,12 +110,20 @@ public class Employee {
         this.manager = manager;
     }
 
-    public String getDepartment() {
-        return department;
+    public String getEmployeeCode() {
+        return employeeCode;
     }
 
-    public void setDepartment(String department) {
-        this.department = department;
+    public void setEmployeeCode(String employeeCode) {
+        this.employeeCode = employeeCode;
+    }
+
+    public String getTeamName() {
+        return teamName;
+    }
+
+    public void setTeamName(String teamName) {
+        this.teamName = teamName;
     }
 
     public String getStatus() {

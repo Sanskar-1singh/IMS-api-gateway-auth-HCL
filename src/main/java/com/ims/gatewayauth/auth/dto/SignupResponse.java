@@ -4,9 +4,10 @@ import java.util.Set;
 
 public record SignupResponse(
         Long employeeId,
+        String employeeCode,
         String employeeName,
         String email,
-        String department,
+        String teamName,
         String status,
         Set<String> roles
 ) {}

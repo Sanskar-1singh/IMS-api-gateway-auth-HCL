@@ -38,6 +38,7 @@ public class AuthService {
     private final JwtEncoder jwtEncoder;
     private final RoleRepository roleRepository;
     private final AdminSignupApprovalRepository approvalRepository;
+
     @Value("${app.bootstrap.secret}")
     private String bootstrapSecret;
 
@@ -61,14 +62,20 @@ public class AuthService {
         this.approvalRepository = approvalRepository;
         this.eventPublisher = eventPublisher;
     }
+
     @Transactional
     public SignupResponse signup(
             SignupRequest request,
             String providedBootstrapSecret
     ) {
+
         String email = request.email()
                 .trim()
                 .toLowerCase(Locale.ROOT);
+
+        String employeeCode = request.employeeCode()
+                .trim()
+                .toUpperCase(Locale.ROOT);
 
         String requestedRole = request.requestedRole()
                 .trim()
@@ -80,9 +87,17 @@ public class AuthService {
             );
         }
 
+        // Check duplicate email.
         if (employeeRepository.existsByEmail(email)) {
             throw new EmailAlreadyRegisteredException(
                     "Email is already registered"
+            );
+        }
+
+        // Check duplicate employee code.
+        if (employeeRepository.existsByEmployeeCode(employeeCode)) {
+            throw new IllegalArgumentException(
+                    "Employee code is already registered"
             );
         }
 
@@ -97,6 +112,7 @@ public class AuthService {
 
         // First ADMIN must provide the one-time bootstrap secret.
         if (isFirstUser) {
+
             boolean validSecret =
                     providedBootstrapSecret != null
                             && MessageDigest.isEqual(
@@ -116,7 +132,9 @@ public class AuthService {
         String managerEmail = request.managerEmail();
 
         if (!isFirstUser) {
+
             if (managerEmail != null && !managerEmail.isBlank()) {
+
                 managerEmail = managerEmail.trim()
                         .toLowerCase(Locale.ROOT);
 
@@ -126,7 +144,9 @@ public class AuthService {
                                         "Manager account was not found"
                                 )
                         );
+
             } else {
+
                 // Automatically assign the initial ADMIN as manager.
                 manager = employeeRepository
                         .findFirstByRoles_RoleNameAndStatusOrderByEmployeeIdAsc(
@@ -147,14 +167,18 @@ public class AuthService {
             }
         }
 
+        // Create employee.
         Employee employee = new Employee();
 
+        employee.setEmployeeCode(employeeCode);
         employee.setEmployeeName(request.employeeName().trim());
         employee.setEmail(email);
+
         employee.setPasswordHash(
                 passwordEncoder.encode(request.password())
         );
-        employee.setDepartment(request.department().trim());
+
+        employee.setTeamName(request.teamName().trim());
         employee.setManager(manager);
         employee.setRequestedRole(requestedRole);
         employee.setCreatedAt(LocalDateTime.now());
@@ -162,6 +186,7 @@ public class AuthService {
         Set<String> assignedRoles;
 
         if ("EMPLOYEE".equals(requestedRole)) {
+
             Role employeeRole = roleRepository.findByRoleName("EMPLOYEE")
                     .orElseThrow(() ->
                             new IllegalStateException(
@@ -171,9 +196,11 @@ public class AuthService {
 
             employee.setStatus("ACTIVE");
             employee.getRoles().add(employeeRole);
+
             assignedRoles = Set.of("EMPLOYEE");
 
         } else if (isFirstUser) {
+
             // First user becomes the initial ADMIN.
             Role adminRole = roleRepository.findByRoleName("ADMIN")
                     .orElseThrow(() ->
@@ -184,11 +211,14 @@ public class AuthService {
 
             employee.setStatus("ACTIVE");
             employee.getRoles().add(adminRole);
+
             assignedRoles = Set.of("ADMIN");
 
         } else {
+
             // All subsequent ADMIN requests require approval.
             employee.setStatus("PENDING_APPROVAL");
+
             assignedRoles = Set.of();
         }
 
@@ -196,6 +226,7 @@ public class AuthService {
 
         // Only subsequent ADMIN requests need an approval record.
         if ("ADMIN".equals(requestedRole) && !isFirstUser) {
+
             AdminSignupApproval approval = new AdminSignupApproval();
 
             approval.setEmployee(savedEmployee);
@@ -204,21 +235,23 @@ public class AuthService {
             approval.setCreatedAt(LocalDateTime.now());
 
             approvalRepository.save(approval);
+
             eventPublisher.publishEvent(
                     new AdminSignupNotificationEvent(
                             manager.getEmail(),
                             savedEmployee.getEmployeeName(),
                             savedEmployee.getEmail(),
-                            savedEmployee.getDepartment()
+                            savedEmployee.getTeamName()
                     )
             );
         }
 
         return new SignupResponse(
                 savedEmployee.getEmployeeId(),
+                savedEmployee.getEmployeeCode(),
                 savedEmployee.getEmployeeName(),
                 savedEmployee.getEmail(),
-                savedEmployee.getDepartment(),
+                savedEmployee.getTeamName(),
                 savedEmployee.getStatus(),
                 assignedRoles
         );
@@ -227,7 +260,9 @@ public class AuthService {
     @Transactional(readOnly = true)
     public String login(LoginRequest request) {
 
-        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        String email = request.email()
+                .trim()
+                .toLowerCase(Locale.ROOT);
 
         Employee employee = employeeRepository
                 .findByEmail(email)

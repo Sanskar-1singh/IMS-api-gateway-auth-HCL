@@ -5,11 +5,12 @@ import jakarta.validation.constraints.Size;
 
 public record UpdateProfileRequest(
 
-        @NotBlank(message = "Employee name is required")
-        @Size(max = 100, message = "Employee name cannot exceed 100 characters")
+        @NotBlank
+        @Size(max = 100)
         String employeeName,
 
-        @NotBlank(message = "Department is required")
-        @Size(max = 100, message = "Department cannot exceed 100 characters")
-        String department
+        @NotBlank
+        @Size(max = 100)
+        String teamName
+
 ) {}

@@ -1,4 +1,3 @@
-
 package com.ims.gatewayauth.auth.dto;
 
 import jakarta.validation.constraints.Email;
@@ -13,6 +12,11 @@ public record SignupRequest(
         String employeeName,
 
         @NotBlank
+        @Pattern(regexp = "^[A-Za-z0-9-]+$")
+        @Size(max = 50)
+        String employeeCode,
+
+        @NotBlank
         @Email
         @Size(max = 255)
         String email,
@@ -23,7 +27,7 @@ public record SignupRequest(
 
         @NotBlank
         @Size(max = 100)
-        String department,
+        String teamName,
 
         @Email
         @Size(max = 255)

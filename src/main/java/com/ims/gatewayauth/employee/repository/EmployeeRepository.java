@@ -1,4 +1,3 @@
-
 package com.ims.gatewayauth.employee.repository;
 
 import com.ims.gatewayauth.employee.entity.Employee;
@@ -11,7 +10,10 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     @EntityGraph(attributePaths = "roles")
     Optional<Employee> findByEmail(String email);
+
     boolean existsByEmail(String email);
+
+    boolean existsByEmployeeCode(String employeeCode);
 
     Optional<Employee> findFirstByRoles_RoleNameAndStatusOrderByEmployeeIdAsc(
             String roleName,
