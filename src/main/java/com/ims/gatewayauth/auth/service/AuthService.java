@@ -63,12 +63,12 @@ public class AuthService {
         this.eventPublisher = eventPublisher;
     }
 
+
     @Transactional
     public SignupResponse signup(
             SignupRequest request,
             String providedBootstrapSecret
     ) {
-
         String email = request.email()
                 .trim()
                 .toLowerCase(Locale.ROOT);
@@ -87,21 +87,40 @@ public class AuthService {
             );
         }
 
-        // Check duplicate email.
-        if (employeeRepository.existsByEmail(email)) {
+        // Find an existing account using the email.
+        Employee existingEmployee = employeeRepository
+                .findByEmail(email)
+                .orElse(null);
+
+        // Only rejected accounts can submit a fresh signup.
+        if (existingEmployee != null
+                && !"REJECTED".equalsIgnoreCase(existingEmployee.getStatus())) {
             throw new EmailAlreadyRegisteredException(
                     "Email is already registered"
             );
         }
 
-        // Check duplicate employee code.
-        if (employeeRepository.existsByEmployeeCode(employeeCode)) {
+        // Check employee code uniqueness, excluding the rejected account itself.
+        boolean duplicateEmployeeCode;
+
+        if (existingEmployee == null) {
+            duplicateEmployeeCode =
+                    employeeRepository.existsByEmployeeCode(employeeCode);
+        } else {
+            duplicateEmployeeCode =
+                    employeeRepository.existsByEmployeeCodeAndEmployeeIdNot(
+                            employeeCode,
+                            existingEmployee.getEmployeeId()
+                    );
+        }
+
+        if (duplicateEmployeeCode) {
             throw new IllegalArgumentException(
                     "Employee code is already registered"
             );
         }
 
-        // Check whether this is the first registered user.
+        // Existing rejected accounts mean this cannot be the first user.
         boolean isFirstUser = employeeRepository.count() == 0;
 
         if (isFirstUser && !"ADMIN".equals(requestedRole)) {
@@ -110,9 +129,7 @@ public class AuthService {
             );
         }
 
-        // First ADMIN must provide the one-time bootstrap secret.
         if (isFirstUser) {
-
             boolean validSecret =
                     providedBootstrapSecret != null
                             && MessageDigest.isEqual(
@@ -132,9 +149,7 @@ public class AuthService {
         String managerEmail = request.managerEmail();
 
         if (!isFirstUser) {
-
             if (managerEmail != null && !managerEmail.isBlank()) {
-
                 managerEmail = managerEmail.trim()
                         .toLowerCase(Locale.ROOT);
 
@@ -144,10 +159,7 @@ public class AuthService {
                                         "Manager account was not found"
                                 )
                         );
-
             } else {
-
-                // Automatically assign the initial ADMIN as manager.
                 manager = employeeRepository
                         .findFirstByRoles_RoleNameAndStatusOrderByEmployeeIdAsc(
                                 "ADMIN",
@@ -167,26 +179,31 @@ public class AuthService {
             }
         }
 
-        // Create employee.
-        Employee employee = new Employee();
+        // Reuse rejected employee record, otherwise create a new one.
+        Employee employee = existingEmployee != null
+                ? existingEmployee
+                : new Employee();
 
         employee.setEmployeeCode(employeeCode);
         employee.setEmployeeName(request.employeeName().trim());
         employee.setEmail(email);
-
         employee.setPasswordHash(
                 passwordEncoder.encode(request.password())
         );
-
         employee.setTeamName(request.teamName().trim());
         employee.setManager(manager);
         employee.setRequestedRole(requestedRole);
-        employee.setCreatedAt(LocalDateTime.now());
+
+        if (existingEmployee == null) {
+            employee.setCreatedAt(LocalDateTime.now());
+        }
+
+        // Remove old roles before assigning the new signup role.
+        employee.getRoles().clear();
 
         Set<String> assignedRoles;
 
         if ("EMPLOYEE".equals(requestedRole)) {
-
             Role employeeRole = roleRepository.findByRoleName("EMPLOYEE")
                     .orElseThrow(() ->
                             new IllegalStateException(
@@ -200,8 +217,6 @@ public class AuthService {
             assignedRoles = Set.of("EMPLOYEE");
 
         } else if (isFirstUser) {
-
-            // First user becomes the initial ADMIN.
             Role adminRole = roleRepository.findByRoleName("ADMIN")
                     .orElseThrow(() ->
                             new IllegalStateException(
@@ -215,8 +230,6 @@ public class AuthService {
             assignedRoles = Set.of("ADMIN");
 
         } else {
-
-            // All subsequent ADMIN requests require approval.
             employee.setStatus("PENDING_APPROVAL");
 
             assignedRoles = Set.of();
@@ -224,9 +237,8 @@ public class AuthService {
 
         Employee savedEmployee = employeeRepository.save(employee);
 
-        // Only subsequent ADMIN requests need an approval record.
+        // Every new subsequent ADMIN signup gets a new approval record.
         if ("ADMIN".equals(requestedRole) && !isFirstUser) {
-
             AdminSignupApproval approval = new AdminSignupApproval();
 
             approval.setEmployee(savedEmployee);
@@ -256,6 +268,7 @@ public class AuthService {
                 assignedRoles
         );
     }
+
 
     @Transactional(readOnly = true)
     public String login(LoginRequest request) {
